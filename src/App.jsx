@@ -1,62 +1,83 @@
 import { useState, useEffect } from "react";
 import "./App.css";
 
+const API = "http://localhost:5000/students";
+
 function App() {
-  const [students, setStudents] = useState(() => {
-  const savedStudents = localStorage.getItem("students");
-  return savedStudents ? JSON.parse(savedStudents) : [];
-});
-useEffect(() => {
-  localStorage.setItem("students", JSON.stringify(students));
-}, [students]);
+  const [students, setStudents] = useState([]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [course, setCourse] = useState("");
   const [search, setSearch] = useState("");
   const [editId, setEditId] = useState(null);
 
-  function handleSubmit(e) {
+  async function loadStudents() {
+    const res = await fetch(API);
+    const data = await res.json();
+    if (!res.ok) throw new Error("Could not load students");
+    setStudents(data);
+  }
+
+  useEffect(() => {
+    loadStudents().catch(err => alert(err.message));
+  }, []);
+
+  async function handleSubmit(e) {
     e.preventDefault();
 
-    if (!name.trim() || !email.trim() || !course) {
-      alert("Please fill all fields");
-      return;
-    }
+    const student = { name, email, course };
 
-    if (editId !== null) {
-      setStudents(students.map(student =>
-        student.id === editId
-          ? { ...student, name, email, course }
-          : student
-      ));
+    try {
+      const res = await fetch(
+        editId !== null ? `${API}/${editId}` : API,
+        {
+          method: editId !== null ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(student)
+        }
+      );
+
+      if (!res.ok) throw new Error("Unable to save student");
+
+      await loadStudents();
+
+      setName("");
+      setEmail("");
+      setCourse("");
       setEditId(null);
-    } else {
-      setStudents([
-        ...students,
-        { id: Date.now(), name, email, course }
-      ]);
+      alert("Student saved successfully!");
+    } catch (err) {
+      alert(err.message);
     }
-
-    setName("");
-    setEmail("");
-    setCourse("");
   }
 
   function editStudent(student) {
     setName(student.name);
     setEmail(student.email);
-    setCourse(student.course);
+    setCourse(student.course || "");
     setEditId(student.id);
   }
 
-  function deleteStudent(id) {
-    if (window.confirm("Delete this student?")) {
-      setStudents(students.filter(student => student.id !== id));
+  async function deleteStudent(id) {
+    if (!window.confirm("Delete this student?")) return;
+
+    try {
+      const res = await fetch(`${API}/${id}`, {
+        method: "DELETE"
+      });
+
+      if (!res.ok) throw new Error("Unable to delete student");
+
+      await loadStudents();
+    } catch (err) {
+      alert(err.message);
     }
   }
 
   const filteredStudents = students.filter(student =>
-    student.name.toLowerCase().includes(search.toLowerCase())
+    `${student.name} ${student.email}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
   );
 
   return (
@@ -72,7 +93,6 @@ useEffect(() => {
 
           <form onSubmit={handleSubmit}>
             <input
-              type="text"
               placeholder="Student Name"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -109,8 +129,7 @@ useEffect(() => {
           <h2>Registered Students ({students.length})</h2>
 
           <input
-            type="text"
-            placeholder="Search student by name..."
+            placeholder="Search student by name or email..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -158,6 +177,3 @@ useEffect(() => {
 }
 
 export default App;
-  
-      
-                  
